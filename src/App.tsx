@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useScroll, useSpring } from 'motion/react';
 import {
   ArrowUpRight,
   Award,
+  Copy,
   Flame,
   Globe,
   LogIn,
@@ -20,7 +21,13 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { auth, signInWithGoogle, signOutUser } from './firebase';
+import {
+  auth,
+  completeRedirectSignIn,
+  FIREBASE_PROJECT_ID,
+  signInWithGoogle,
+  signOutUser,
+} from './firebase';
 import { GAME_CATALOG, getGameById } from './data/catalog';
 import { soundEngine } from './engine/audio';
 import {
@@ -93,6 +100,8 @@ export default function App() {
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showAiCoach, setShowAiCoach] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -129,6 +138,49 @@ export default function App() {
     document.addEventListener('pointerdown', onPointerDown, { passive: true });
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, []);
+
+  // Smooth desktop ambient cursor refraction spotlight (compositor-safe, zero React re-renders)
+  useEffect(() => {
+    if (window.matchMedia?.('(pointer: coarse)').matches || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    let rafId = 0;
+    let targetX = window.innerWidth * 0.5;
+    let targetY = window.innerHeight * 0.24;
+    let curX = targetX;
+    let curY = targetY;
+
+    const onMove = (e: PointerEvent) => {
+      targetX = e.clientX;
+      targetY = e.clientY;
+      if (!rafId) {
+        const tick = () => {
+          curX += (targetX - curX) * 0.14;
+          curY += (targetY - curY) * 0.14;
+          document.documentElement.style.setProperty('--mx', `${curX.toFixed(1)}px`);
+          document.documentElement.style.setProperty('--my', `${curY.toFixed(1)}px`);
+          if (Math.abs(targetX - curX) > 0.5 || Math.abs(targetY - curY) > 0.5) {
+            rafId = window.requestAnimationFrame(tick);
+          } else {
+            rafId = 0;
+          }
+        };
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  const { scrollYProgress } = useScroll();
+  const scrollScaleX = useSpring(scrollYProgress, {
+    stiffness: 240,
+    damping: 32,
+    restDelta: 0.001,
+  });
 
   // Auto-detect coarse touch devices to enable virtual controls gently on first visit
   useEffect(() => {
@@ -167,8 +219,14 @@ export default function App() {
     []
   );
 
-  // Subscribe to Firebase Auth & merge cloud profile on sign-in
+  // Subscribe to Firebase Auth, finalize any mobile redirect sign-in, & merge cloud profile
   useEffect(() => {
+    void completeRedirectSignIn().then((cred) => {
+      if (cred?.user) {
+        pushToast(`Signed in as ${cred.user.displayName || 'Player'} — Cloud saves active.`);
+      }
+    });
+
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       setUser(fbUser);
       setAuthReady(true);
@@ -193,17 +251,30 @@ export default function App() {
       unsub();
       if (cloudSyncTimer.current) window.clearTimeout(cloudSyncTimer.current);
     };
-  }, []);
+  }, [pushToast]);
 
   const handleSignIn = async () => {
+    if (signingIn) return;
+    setSigningIn(true);
     try {
-      const cred = await signInWithGoogle();
-      pushToast(`Signed in as ${cred.user.displayName || 'Player'} — Cloud saves active.`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in cancelled.';
-      if (!msg.includes('popup-closed-by-user')) {
-        pushToast('Google Sign-In could not complete.');
+      const result = await signInWithGoogle();
+      if (result.credential?.user) {
+        setUnauthorizedHost(null);
+        pushToast(`Signed in as ${result.credential.user.displayName || 'Player'} — Cloud saves active.`);
+      } else if (result.redirected || result.cancelled) {
+        // Redirecting to Google or user closed popup cleanly
+      } else if (result.errorCode === 'auth/unauthorized-domain') {
+        const host = window.location.hostname || 'bhvsy.github.io';
+        setUnauthorizedHost(host);
+      } else if (result.errorCode === 'auth/popup-blocked') {
+        pushToast('Popup was blocked by your browser. Please allow popups for this site and try again.');
+      } else if (result.errorCode === 'auth/network-request-failed') {
+        pushToast('Network error during Google Sign-In. Check your internet connection.');
+      } else {
+        pushToast(`Google Sign-In failed (${result.errorCode || 'unknown error'}).`);
       }
+    } finally {
+      setSigningIn(false);
     }
   };
 
@@ -468,43 +539,50 @@ export default function App() {
     return (
       <motion.article
         key={g.id}
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
+        layout="position"
+        initial={{ opacity: 0, y: 18, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{
-          duration: 0.28,
-          delay: Math.min(index * 0.025, 0.24),
-          ease: [0.22, 1, 0.36, 1],
+          duration: 0.34,
+          delay: Math.min(index * 0.028, 0.26),
+          ease: [0.16, 1, 0.3, 1],
+          layout: { type: 'spring', stiffness: 360, damping: 32 },
         }}
         className="group flex flex-col overflow-hidden rounded-2xl liquid-glass-card"
       >
-        <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-white/8 bg-[#060913]">
+        <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-white/10 bg-[#050814]">
           <button
             type="button"
             onClick={() => launchGame(g.id)}
             className="block h-full w-full text-left"
             aria-label={`Play ${g.title}`}
           >
-            <GameThumbnailSvg
-              gameId={g.id}
-              accent={g.accentHex}
-              secondary={g.secondaryHex}
-            />
-            <div className="absolute inset-0 flex items-center justify-center bg-[#060913]/0 opacity-0 transition-opacity duration-200 group-hover:bg-[#060913]/45 group-hover:opacity-100">
-              <span className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-4 py-2 font-display text-xs font-bold text-slate-950 shadow-xl">
+            <div className="h-full w-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.06]">
+              <GameThumbnailSvg
+                gameId={g.id}
+                accent={g.accentHex}
+                secondary={g.secondaryHex}
+              />
+            </div>
+            <div className="absolute inset-0 flex items-center justify-center bg-[#040711]/0 opacity-0 transition-all duration-300 group-hover:bg-[#040711]/48 group-hover:opacity-100">
+              <span className="inline-flex translate-y-2 scale-95 items-center gap-1.5 rounded-xl btn-liquid-primary px-4 py-2 font-display text-xs font-bold transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-y-0 group-hover:scale-100">
                 <Play className="h-3.5 w-3.5 fill-current" />
                 Play Now
               </span>
             </div>
           </button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.84 }}
+            whileHover={{ scale: 1.08 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 24 }}
             onClick={() => toggleFavorite(g.id)}
             aria-label={fav ? `Remove ${g.title} from favorites` : `Favorite ${g.title}`}
-            className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-lg bg-[#060913]/70 text-slate-300 backdrop-blur-md transition-colors hover:bg-[#060913]/90 hover:text-amber-300"
+            className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-[#040711]/72 text-slate-300 backdrop-blur-md transition-colors hover:border-amber-300/40 hover:bg-[#040711]/90 hover:text-amber-300"
           >
-            <Star className={`h-4 w-4 ${fav ? 'fill-amber-400 text-amber-400' : ''}`} />
-          </button>
+            <Star className={`h-4 w-4 transition-transform duration-200 ${fav ? 'scale-110 fill-amber-400 text-amber-400' : ''}`} />
+          </motion.button>
         </div>
 
         <div className={`flex flex-1 flex-col ${featured ? 'p-4 sm:p-5' : 'p-4'}`}>
@@ -527,11 +605,11 @@ export default function App() {
             )}
           </div>
 
-          <h3 className={`mt-1.5 font-display font-bold text-white ${featured ? 'text-lg' : 'text-base'}`}>
+          <h3 className={`mt-1.5 font-display font-bold tracking-tight text-white ${featured ? 'text-lg' : 'text-base'}`}>
             <button
               type="button"
               onClick={() => launchGame(g.id)}
-              className="text-left transition-colors hover:text-cyan-300"
+              className="text-left transition-colors duration-200 group-hover:text-cyan-200"
             >
               {g.title}
             </button>
@@ -548,9 +626,9 @@ export default function App() {
             <button
               type="button"
               onClick={() => launchGame(g.id)}
-              className="font-semibold text-cyan-300 transition-colors hover:text-cyan-200"
+              className="inline-flex items-center gap-1 font-semibold text-cyan-300 transition-all duration-200 hover:text-cyan-200 group-hover:translate-x-0.5"
             >
-              Launch →
+              Launch <span aria-hidden="true">→</span>
             </button>
           </div>
         </div>
@@ -560,61 +638,67 @@ export default function App() {
 
   return (
     <ErrorBoundary title="BHVSY ARCADE Recovery">
-      <div className="relative min-h-dvh-safe flex flex-col bg-[#060913] text-slate-100">
-        {/* Liquid Glass Ambient Specular Aurora */}
+      <div className="relative min-h-dvh-safe flex flex-col bg-[#040711] text-slate-100">
+        {/* Living Refractive Obsidian & Liquid Glass Ambient Canvas */}
         <div className="liquid-ambient" aria-hidden="true">
+          <div className="liquid-mesh" />
           <div className="liquid-orb liquid-orb-1" />
           <div className="liquid-orb liquid-orb-2" />
           <div className="liquid-orb liquid-orb-3" />
+          <div className="liquid-cursor-glow" />
         </div>
 
         {/* Polished Liquid Glass Navigation Header */}
         <header className="sticky top-0 z-30 liquid-glass-nav">
-          <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
-            {/* Zone 1: Brand Wordmark */}
-            <button
+          <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-6 px-4 py-3 sm:px-6">
+            {/* Zone 1: Expressive Brand Wordmark */}
+            <motion.button
               type="button"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ type: 'spring', stiffness: 480, damping: 28 }}
               onClick={() => {
                 setActiveGameId(null);
                 setMobileMenuOpen(false);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="font-display text-lg font-extrabold tracking-tight text-white transition-colors hover:text-cyan-300 whitespace-nowrap shrink-0"
+              className="font-display text-lg font-extrabold tracking-tight text-signature-gradient sm:text-xl whitespace-nowrap shrink-0"
             >
               BHVSY ARCADE
-            </button>
+            </motion.button>
 
             {/* Zone 2: Clean Single-Line Nav Links + Main Website Option */}
-            <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-300">
+            <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-slate-300">
               <button
                 type="button"
+                data-active={!activeGameId && filter === 'all'}
                 onClick={() => {
                   setActiveGameId(null);
                   setFilter('all');
                   setSortBy('popular');
                 }}
-                className="transition-colors hover:text-white whitespace-nowrap shrink-0"
+                className="nav-link-editorial transition-colors hover:text-white whitespace-nowrap shrink-0"
               >
                 Games
               </button>
               <button
                 type="button"
                 onClick={() => launchGame(dailyChallenge.gameId)}
-                className="transition-colors hover:text-white whitespace-nowrap shrink-0"
+                className="nav-link-editorial transition-colors hover:text-white whitespace-nowrap shrink-0"
               >
                 Daily
               </button>
               <button
                 type="button"
                 onClick={() => setShowAchievements(true)}
-                className="transition-colors hover:text-white whitespace-nowrap shrink-0"
+                className="nav-link-editorial transition-colors hover:text-white whitespace-nowrap shrink-0"
               >
                 Achievements
               </button>
               <button
                 type="button"
                 onClick={() => setShowLeaderboard(true)}
-                className="transition-colors hover:text-white whitespace-nowrap shrink-0"
+                className="nav-link-editorial transition-colors hover:text-white whitespace-nowrap shrink-0"
               >
                 Leaderboard
               </button>
@@ -623,7 +707,7 @@ export default function App() {
                 onClick={() => {
                   if (activeGameId) setActiveGameId(null);
                 }}
-                className="font-semibold text-white transition-colors hover:text-cyan-300 whitespace-nowrap shrink-0"
+                className="nav-link-editorial font-display font-bold text-white transition-colors hover:text-cyan-300 whitespace-nowrap shrink-0"
               >
                 Bhavishya Parjapati
               </a>
@@ -631,7 +715,7 @@ export default function App() {
                 href="https://bhvsy.github.io/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-cyan-300 transition-colors hover:text-cyan-200 whitespace-nowrap shrink-0"
+                className="nav-link-editorial inline-flex items-center gap-1 font-semibold text-cyan-300 transition-colors hover:text-cyan-200 whitespace-nowrap shrink-0"
               >
                 <Globe className="h-3.5 w-3.5" />
                 Main Website
@@ -642,37 +726,49 @@ export default function App() {
             {/* Zone 3: Auth Action + Mobile Menu Trigger */}
             <div className="flex items-center gap-2 shrink-0">
               {authReady && user ? (
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.96 }}
                   onClick={() => void handleSignOut()}
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/6 px-3 py-1.5 text-xs font-semibold text-slate-100 backdrop-blur transition-colors hover:bg-white/12 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 rounded-xl btn-liquid-glass px-3.5 py-1.5 text-xs font-semibold text-slate-100 whitespace-nowrap shrink-0"
                   title="Sign out of Google Cloud Sync"
                 >
                   <span className="max-w-[110px] truncate">{user.displayName || 'Player'}</span>
                   <LogOut className="h-3.5 w-3.5 text-slate-400" />
-                </button>
+                </motion.button>
               ) : (
-                <button
+                <motion.button
                   type="button"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.96 }}
                   onClick={() => void handleSignIn()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition-colors hover:bg-cyan-300 whitespace-nowrap shrink-0"
+                  disabled={signingIn}
+                  className="inline-flex items-center gap-1.5 rounded-xl btn-liquid-primary px-4 py-1.5 text-xs font-bold disabled:opacity-60 whitespace-nowrap shrink-0"
                 >
                   <LogIn className="h-3.5 w-3.5" />
-                  Sign In
-                </button>
+                  {signingIn ? 'Signing In...' : 'Sign In'}
+                </motion.button>
               )}
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.92 }}
                 onClick={() => setMobileMenuOpen((v) => !v)}
                 aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                 aria-expanded={mobileMenuOpen}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/12 bg-white/6 text-slate-200 transition-colors hover:bg-white/12 lg:hidden"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-xl btn-liquid-glass text-slate-200 lg:hidden"
               >
                 {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-              </button>
+              </motion.button>
             </div>
           </div>
+
+          {/* Scroll Progress Refraction Hairline */}
+          <motion.div
+            aria-hidden="true"
+            style={{ scaleX: scrollScaleX }}
+            className="h-[2px] w-full origin-left bg-gradient-to-r from-cyan-400 via-sky-300 to-indigo-400 opacity-85"
+          />
 
           {/* Responsive Liquid Glass Mobile Drawer */}
           <AnimatePresence>
@@ -681,8 +777,8 @@ export default function App() {
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.22 }}
-                className="overflow-hidden border-t border-white/10 bg-[#080E1E]/95 backdrop-blur-xl lg:hidden"
+                transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+                className="overflow-hidden border-t border-white/10 bg-[#060B18]/95 backdrop-blur-2xl lg:hidden"
               >
                 <div className="mx-auto grid max-w-[1360px] gap-1 px-4 py-3 text-sm font-medium text-slate-200 sm:px-6">
                   <button
@@ -692,14 +788,14 @@ export default function App() {
                       setFilter('all');
                       setMobileMenuOpen(false);
                     }}
-                    className="rounded-xl px-3 py-2 text-left transition-colors hover:bg-white/8"
+                    className="rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-white/8"
                   >
                     All 33 Games
                   </button>
                   <button
                     type="button"
                     onClick={() => launchGame(dailyChallenge.gameId)}
-                    className="rounded-xl px-3 py-2 text-left transition-colors hover:bg-white/8"
+                    className="rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-white/8"
                   >
                     Daily Challenge
                   </button>
@@ -709,7 +805,7 @@ export default function App() {
                       setShowAchievements(true);
                       setMobileMenuOpen(false);
                     }}
-                    className="rounded-xl px-3 py-2 text-left transition-colors hover:bg-white/8"
+                    className="rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-white/8"
                   >
                     Achievements
                   </button>
@@ -719,7 +815,7 @@ export default function App() {
                       setShowLeaderboard(true);
                       setMobileMenuOpen(false);
                     }}
-                    className="rounded-xl px-3 py-2 text-left transition-colors hover:bg-white/8"
+                    className="rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-white/8"
                   >
                     Leaderboard
                   </button>
@@ -729,7 +825,7 @@ export default function App() {
                       if (activeGameId) setActiveGameId(null);
                       setMobileMenuOpen(false);
                     }}
-                    className="rounded-xl px-3 py-2 font-semibold text-white transition-colors hover:bg-white/8"
+                    className="rounded-xl px-3 py-2.5 font-display font-bold text-white transition-colors hover:bg-white/8"
                   >
                     About Bhavishya Parjapati
                   </a>
@@ -738,7 +834,7 @@ export default function App() {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="mt-1 inline-flex items-center justify-between rounded-xl border border-cyan-400/30 bg-cyan-500/12 px-3.5 py-2.5 font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/20"
+                    className="mt-1 inline-flex items-center justify-between rounded-xl border border-cyan-400/35 bg-cyan-500/14 px-3.5 py-2.5 font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/24"
                   >
                     <span className="inline-flex items-center gap-2">
                       <Globe className="h-4 w-4 text-cyan-300" />
@@ -753,9 +849,14 @@ export default function App() {
         </header>
 
         {/* Main Workspace Container */}
-        <main className="relative z-10 mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-6 sm:py-6">
+        <main className="relative z-10 mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-6 sm:py-7">
           {/* Compact Liquid Glass Utility Bar */}
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
+            className="mb-6 flex flex-wrap items-center justify-between gap-3"
+          >
             <div className="relative flex-1 min-w-[210px] max-w-md">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -766,400 +867,481 @@ export default function App() {
                   if (activeGameId && e.target.value.trim()) setActiveGameId(null);
                 }}
                 placeholder="Search 33 famous games by title, genre, or vibe..."
-                className="w-full rounded-xl liquid-glass-subtle py-2.5 pl-10 pr-3 text-sm text-slate-100 placeholder-slate-400 outline-none transition-colors focus:border-cyan-400/60"
+                className="w-full rounded-xl liquid-glass-subtle py-2.5 pl-10 pr-3 text-sm text-slate-100 placeholder-slate-400 outline-none transition-all duration-200 focus:border-cyan-400/60 focus:shadow-[0_0_24px_-8px_rgba(34,211,238,0.45)]"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
+              <motion.button
                 type="button"
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.96 }}
                 onClick={launchRandomGame}
-                className="inline-flex items-center gap-1.5 rounded-xl liquid-glass-subtle px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors hover:border-cyan-400/45 hover:text-cyan-200 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-xl btn-liquid-glass px-3.5 py-2 text-xs font-semibold text-slate-200 hover:text-cyan-200 whitespace-nowrap"
               >
                 <Shuffle className="h-3.5 w-3.5 text-cyan-400" />
                 Surprise Me
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.96 }}
                 onClick={() => setShowAiCoach(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-violet-400/35 bg-violet-500/14 px-3.5 py-2 text-xs font-semibold text-violet-200 backdrop-blur transition-colors hover:bg-violet-500/24 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/35 bg-indigo-500/14 px-3.5 py-2 text-xs font-semibold text-indigo-200 backdrop-blur transition-colors hover:border-indigo-300/50 hover:bg-indigo-500/24 whitespace-nowrap"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 AI Coach
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.92 }}
                 onClick={() => updateSettings({ muted: !saveData.settings.muted })}
                 aria-label={saveData.settings.muted ? 'Unmute audio' : 'Mute audio'}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl liquid-glass-subtle text-slate-200 transition-colors hover:border-cyan-400/40"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl btn-liquid-glass text-slate-200"
               >
                 {saveData.settings.muted ? (
                   <VolumeX className="h-4 w-4 text-rose-400" />
                 ) : (
                   <Volume2 className="h-4 w-4 text-cyan-400" />
                 )}
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.92 }}
                 onClick={() => setShowSettings(true)}
                 aria-label="Open settings and save backup"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl liquid-glass-subtle text-slate-200 transition-colors hover:border-cyan-400/40"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl btn-liquid-glass text-slate-200"
               >
                 <Settings className="h-4 w-4" />
-              </button>
+              </motion.button>
 
               <PWAInstallButton />
             </div>
-          </div>
+          </motion.div>
 
-          {/* ACTIVE GAME STAGE + PROFESSIONAL ABOUT & HOW TO PLAY SECTION */}
-          {activeGame ? (
-            <div
-              className={
-                viewMode === 'theater'
-                  ? 'space-y-8'
-                  : 'grid gap-6 lg:grid-cols-12 lg:items-start'
-              }
-            >
-              <div className={viewMode === 'theater' ? 'w-full' : 'lg:col-span-8 xl:col-span-9'}>
-                <GameStagePlayer
-                  game={activeGame}
-                  bestScore={saveData.highScores[activeGame.id] ?? 0}
-                  isFavorite={saveData.favorites.includes(activeGame.id)}
-                  viewMode={viewMode}
-                  performanceMode={saveData.settings.performanceMode}
-                  showFps={saveData.settings.showFps}
-                  showVirtualControls={saveData.settings.showVirtualControls}
-                  onChangeViewMode={setViewMode}
-                  onTogglePerformance={() =>
-                    updateSettings({ performanceMode: !saveData.settings.performanceMode })
-                  }
-                  onToggleFps={() => updateSettings({ showFps: !saveData.settings.showFps })}
-                  onToggleVirtualControls={() =>
-                    updateSettings({ showVirtualControls: !saveData.settings.showVirtualControls })
-                  }
-                  onToggleFavorite={() => toggleFavorite(activeGame.id)}
-                  onBackToHub={() => setActiveGameId(null)}
-                  onSessionComplete={handleSessionComplete}
-                  onToast={pushToast}
-                />
-
-                {/* Professional About & How to Play Panel Directly Below Active Game */}
-                <GameInfoSection
-                  game={activeGame}
-                  bestScore={saveData.highScores[activeGame.id] ?? 0}
-                  playCount={saveData.playCounts[activeGame.id] ?? 0}
-                  onOpenLeaderboard={() => setShowLeaderboard(true)}
-                />
-              </div>
-
-              {/* Up Next / Popular Games Rail */}
-              <aside className={viewMode === 'theater' ? 'w-full' : 'lg:col-span-4 xl:col-span-3'}>
-                <div className="mb-3 flex items-center justify-between">
-                  <h3 className="font-display text-sm font-bold text-slate-200">
-                    Popular Up Next
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setActiveGameId(null)}
-                    className="text-xs font-semibold text-cyan-300 hover:text-cyan-200"
-                  >
-                    All 33 Games
-                  </button>
-                </div>
-                <div
-                  className={
-                    viewMode === 'theater'
-                      ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-4'
-                      : 'grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1'
-                  }
-                >
-                  {upNextGames.slice(0, viewMode === 'theater' ? 8 : 9).map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => launchGame(g.id)}
-                      className="group flex items-center gap-3 rounded-xl liquid-glass-card p-2 text-left"
-                    >
-                      <div className="h-14 w-24 overflow-hidden rounded-lg border border-white/8 shrink-0">
-                        <GameThumbnailSvg
-                          gameId={g.id}
-                          accent={g.accentHex}
-                          secondary={g.secondaryHex}
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-display text-sm font-bold text-white group-hover:text-cyan-300">
-                          <span className="mr-1.5 font-mono text-xs text-cyan-400">
-                            #{g.popularityRank}
-                          </span>
-                          {g.title}
-                        </div>
-                        <div className="mt-0.5 truncate text-xs text-slate-400">
-                          {g.categoryLabel} · Best {(saveData.highScores[g.id] ?? 0).toLocaleString()}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </aside>
-            </div>
-          ) : (
-            /* HUB HOME VIEW */
-            <>
-              {/* Hero & Player Progression Split */}
-              <motion.section
+          {/* Animated Switch Between Active Game Stage & Hub Home */}
+          <AnimatePresence mode="wait">
+            {activeGame ? (
+              <motion.div
+                key={`stage-${activeGame.id}`}
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                className="grid gap-6 lg:grid-cols-12 lg:items-stretch"
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                className={
+                  viewMode === 'theater'
+                    ? 'space-y-8'
+                    : 'grid gap-6 lg:grid-cols-12 lg:items-start'
+                }
               >
-                {/* Primary Liquid Glass Hero with Highest Priority for Bhavishya Parjapati */}
-                <div className="flex flex-col justify-between rounded-2xl liquid-glass p-6 sm:p-8 lg:col-span-8">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-cyan-300">
-                      <span>Crafted by Bhavishya Parjapati</span>
-                      <span aria-hidden="true">·</span>
-                      <a
-                        href="https://bhvsy.github.io/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-slate-200 underline-offset-4 hover:text-white hover:underline"
-                      >
-                        Bhvsy OS (bhvsy.github.io)
-                        <ArrowUpRight className="h-3 w-3" />
-                      </a>
-                    </div>
-                    <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
-                      BHVSY ARCADE
-                    </h1>
-                    <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
-                      Built by <strong className="text-white">Bhavishya Parjapati</strong> — 33
-                      zero-download native browser games ranked by popularity, spanning iconic
-                      arcade classics, strategy boards, psychological reflex labs, and satisfying
-                      physics hits.
-                    </p>
-                  </div>
+                <div className={viewMode === 'theater' ? 'w-full' : 'lg:col-span-8 xl:col-span-9'}>
+                  <GameStagePlayer
+                    game={activeGame}
+                    bestScore={saveData.highScores[activeGame.id] ?? 0}
+                    isFavorite={saveData.favorites.includes(activeGame.id)}
+                    viewMode={viewMode}
+                    performanceMode={saveData.settings.performanceMode}
+                    showFps={saveData.settings.showFps}
+                    showVirtualControls={saveData.settings.showVirtualControls}
+                    onChangeViewMode={setViewMode}
+                    onTogglePerformance={() =>
+                      updateSettings({ performanceMode: !saveData.settings.performanceMode })
+                    }
+                    onToggleFps={() => updateSettings({ showFps: !saveData.settings.showFps })}
+                    onToggleVirtualControls={() =>
+                      updateSettings({ showVirtualControls: !saveData.settings.showVirtualControls })
+                    }
+                    onToggleFavorite={() => toggleFavorite(activeGame.id)}
+                    onBackToHub={() => setActiveGameId(null)}
+                    onSessionComplete={handleSessionComplete}
+                    onToast={pushToast}
+                  />
 
-                  <div className="mt-6 flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => launchGame(saveData.recentlyPlayed[0] || GAME_CATALOG[0].id)}
-                      className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-5 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-cyan-300 whitespace-nowrap"
-                    >
-                      <Play className="h-4 w-4 fill-current" />
-                      {saveData.recentlyPlayed[0] ? 'Resume Last Game' : 'Play #1 Neon Tetris'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowAchievements(true)}
-                      className="inline-flex items-center gap-2 rounded-xl border border-white/14 bg-white/6 px-4 py-2.5 text-sm font-semibold text-slate-100 backdrop-blur transition-colors hover:bg-white/12 whitespace-nowrap"
-                    >
-                      <Award className="h-4 w-4 text-emerald-400" />
-                      {saveData.achievements.length}/{ACHIEVEMENTS.length} Badges
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowLeaderboard(true)}
-                      className="inline-flex items-center gap-2 rounded-xl border border-white/14 bg-white/6 px-4 py-2.5 text-sm font-semibold text-slate-100 backdrop-blur transition-colors hover:bg-white/12 whitespace-nowrap"
-                    >
-                      <Trophy className="h-4 w-4 text-amber-400" />
-                      Leaderboards
-                    </button>
-                  </div>
+                  {/* Professional About & How to Play Panel Directly Below Active Game */}
+                  <GameInfoSection
+                    game={activeGame}
+                    bestScore={saveData.highScores[activeGame.id] ?? 0}
+                    playCount={saveData.playCounts[activeGame.id] ?? 0}
+                    onOpenLeaderboard={() => setShowLeaderboard(true)}
+                  />
                 </div>
 
-                {/* Right Column: Rank Progression + Daily Challenge */}
-                <div className="flex flex-col justify-between gap-4 rounded-2xl liquid-glass p-6 lg:col-span-4">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-xs text-slate-400">Player Rank</p>
-                        <h2
-                          className="font-display text-xl font-bold"
-                          style={{ color: levelInfo.rank.accent }}
-                        >
-                          {levelInfo.rank.name}
-                        </h2>
-                      </div>
-                      <div className="text-right">
-                        <span className="font-mono text-lg font-bold text-white tabular-nums">
-                          Lv.{levelInfo.level}
-                        </span>
-                        <p className="font-mono text-xs text-slate-400 tabular-nums">
-                          {saveData.xp.toLocaleString()} XP
-                        </p>
-                      </div>
-                    </div>
-                    <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800/80">
-                      <div
-                        className="h-full rounded-full bg-cyan-400 transition-all duration-300"
-                        style={{ width: `${levelInfo.progressPct}%` }}
-                      />
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] text-slate-400 tabular-nums">
-                      <span>{levelInfo.progressPct}% to Lv.{levelInfo.level + 1}</span>
-                      <span>{Math.floor(saveData.totalPlaytimeSec / 60)}m played</span>
-                    </div>
+                {/* Up Next / Popular Games Rail */}
+                <aside className={viewMode === 'theater' ? 'w-full' : 'lg:col-span-4 xl:col-span-3'}>
+                  <div className="mb-3 flex items-center justify-between">
+                    <h3 className="font-display text-sm font-bold tracking-tight text-slate-100">
+                      Popular Up Next
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setActiveGameId(null)}
+                      className="text-xs font-semibold text-cyan-300 transition-colors hover:text-cyan-200"
+                    >
+                      All 33 Games
+                    </button>
                   </div>
-
-                  <div className="border-t border-white/10 pt-4">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-amber-300">Daily Challenge</span>
-                      <span className="inline-flex items-center gap-1 font-mono text-slate-300 tabular-nums">
-                        <Flame className="h-3.5 w-3.5 text-amber-400" />
-                        {saveData.dailyStreak}d streak
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-sm font-medium text-white">
-                      {dailyChallenge.description}
-                    </p>
-                    <div className="mt-3 flex items-center justify-between">
-                      <span className="font-mono text-xs text-emerald-400">
-                        {isDailyComplete ? 'Completed Today' : `+${dailyChallenge.xpReward} XP Reward`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => launchGame(dailyChallenge.gameId)}
-                        className="rounded-lg border border-cyan-400/40 bg-cyan-500/18 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/28"
-                      >
-                        {isDailyComplete ? 'Replay' : 'Play Mission'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </motion.section>
-
-              {/* Category Filter Segmented Control + Popularity Sort */}
-              <section className="mt-8">
-                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div
-                    role="tablist"
-                    aria-label="Game categories"
-                    className="flex items-center gap-1 overflow-x-auto rounded-xl liquid-glass-subtle p-1"
+                    className={
+                      viewMode === 'theater'
+                        ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-4'
+                        : 'grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1'
+                    }
                   >
-                    {CATEGORY_TABS.map((tab) => {
-                      const active = filter === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          onClick={() => setFilter(tab.id)}
-                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                            active
-                              ? 'bg-cyan-400 text-slate-950 shadow'
-                              : 'text-slate-300 hover:bg-white/6 hover:text-white'
-                          }`}
-                        >
-                          {tab.label}
-                          <span className={`ml-1.5 font-mono text-[11px] ${active ? 'text-slate-900/80' : 'text-slate-500'}`}>
-                            {categoryCounts[tab.id]}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
-                    <label htmlFor="sort-select" className="whitespace-nowrap">
-                      Sort:
-                    </label>
-                    <select
-                      id="sort-select"
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as SortOption)}
-                      className="rounded-xl liquid-glass-subtle px-3 py-1.5 text-xs font-semibold text-slate-100 outline-none focus:border-cyan-400"
-                    >
-                      <option value="popular" className="bg-[#0B1120]">Most Popular (#1–#33)</option>
-                      <option value="most-played" className="bg-[#0B1120]">Most Played</option>
-                      <option value="highest-score" className="bg-[#0B1120]">Highest Score</option>
-                      <option value="shortest" className="bg-[#0B1120]">Shortest Session</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Organized 33-Game Library */}
-                {filteredGames.length === 0 ? (
-                  <div className="mt-6 rounded-2xl liquid-glass p-10 text-center">
-                    <p className="text-sm text-slate-300">No games match your current filter.</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setFilter('all');
-                        setSortBy('popular');
-                      }}
-                      className="mt-3 text-xs font-semibold text-cyan-300 hover:text-cyan-200"
-                    >
-                      Show all 33 games
-                    </button>
-                  </div>
-                ) : (
-                  <div className="mt-6 space-y-10">
-                    {showSpotlightSplit && spotlightGames.length > 0 && (
-                      <div>
-                        <div className="mb-4 flex items-baseline justify-between gap-4">
-                          <div>
-                            <h2 className="font-display text-lg font-bold text-white sm:text-xl">
-                              Top Most Popular
-                            </h2>
-                            <p className="text-xs text-slate-400">
-                              The four most iconic, replayable instant-play hits in BHVSY ARCADE
-                            </p>
+                    {upNextGames.slice(0, viewMode === 'theater' ? 8 : 9).map((g, idx) => (
+                      <motion.button
+                        key={g.id}
+                        type="button"
+                        initial={{ opacity: 0, x: 10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.24, delay: idx * 0.03, ease: [0.16, 1, 0.3, 1] }}
+                        whileTap={{ scale: 0.985 }}
+                        onClick={() => launchGame(g.id)}
+                        className="group flex items-center gap-3 overflow-hidden rounded-xl liquid-glass-card p-2 text-left"
+                      >
+                        <div className="h-14 w-24 overflow-hidden rounded-lg border border-white/10 shrink-0">
+                          <div className="h-full w-full transition-transform duration-300 group-hover:scale-105">
+                            <GameThumbnailSvg
+                              gameId={g.id}
+                              accent={g.accentHex}
+                              secondary={g.secondaryHex}
+                            />
                           </div>
-                          <span className="font-mono text-xs text-cyan-300">#1 – #4</span>
                         </div>
-                        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                          {spotlightGames.map((g, i) => renderGameCard(g, i, true))}
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-display text-sm font-bold text-white transition-colors group-hover:text-cyan-300">
+                            <span className="mr-1.5 font-mono text-xs text-cyan-400">
+                              #{g.popularityRank}
+                            </span>
+                            {g.title}
+                          </div>
+                          <div className="mt-0.5 truncate text-xs text-slate-400">
+                            {g.categoryLabel} · Best {(saveData.highScores[g.id] ?? 0).toLocaleString()}
+                          </div>
                         </div>
-                      </div>
-                    )}
-
+                      </motion.button>
+                    ))}
+                  </div>
+                </aside>
+              </motion.div>
+            ) : (
+              /* HUB HOME VIEW */
+              <motion.div
+                key="arcade-hub"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+              >
+                {/* Hero & Player Progression Split */}
+                <section className="grid gap-6 lg:grid-cols-12 lg:items-stretch">
+                  {/* Primary Liquid Glass Hero with Highest Priority for Bhavishya Parjapati */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                    className="flex flex-col justify-between rounded-2xl liquid-glass-hero p-6 sm:p-8 lg:col-span-8"
+                  >
                     <div>
-                      <div className="mb-4 flex items-baseline justify-between gap-4">
+                      <motion.div
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.35, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+                        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-cyan-300"
+                      >
+                        <span className="font-display text-sm font-bold tracking-tight text-white">
+                          Bhavishya Parjapati
+                        </span>
+                        <span className="text-slate-500" aria-hidden="true">·</span>
+                        <a
+                          href="https://bhvsy.github.io/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-cyan-300 underline-offset-4 transition-colors hover:text-cyan-200 hover:underline"
+                        >
+                          Bhvsy OS (bhvsy.github.io)
+                          <ArrowUpRight className="h-3 w-3" />
+                        </a>
+                      </motion.div>
+
+                      <motion.h1
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.42, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+                        className="mt-2.5 font-display text-4xl font-extrabold tracking-tight text-liquid-gradient sm:text-5xl lg:text-[3.5rem] lg:leading-[1.05]"
+                      >
+                        BHVSY ARCADE
+                      </motion.h1>
+
+                      <motion.p
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.42, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                        className="mt-3.5 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base"
+                      >
+                        Architected by <strong className="font-display font-bold text-white">Bhavishya Parjapati</strong> — 33
+                        zero-download native browser games ranked by popularity, spanning iconic
+                        arcade classics, strategy boards, psychological reflex labs, and tactile
+                        physics hits.
+                      </motion.p>
+                    </div>
+
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.42, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                      className="mt-7 flex flex-wrap items-center gap-3"
+                    >
+                      <motion.button
+                        type="button"
+                        whileHover={{ y: -2 }}
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => launchGame(saveData.recentlyPlayed[0] || GAME_CATALOG[0].id)}
+                        className="inline-flex items-center gap-2 rounded-xl btn-liquid-primary px-5 py-2.5 text-sm font-bold whitespace-nowrap"
+                      >
+                        <Play className="h-4 w-4 fill-current" />
+                        {saveData.recentlyPlayed[0] ? 'Resume Last Game' : 'Play #1 Neon Tetris'}
+                      </motion.button>
+                      <motion.button
+                        type="button"
+                        whileHover={{ y: -2 }}
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => setShowAchievements(true)}
+                        className="inline-flex items-center gap-2 rounded-xl btn-liquid-glass px-4 py-2.5 text-sm font-semibold text-slate-100 whitespace-nowrap"
+                      >
+                        <Award className="h-4 w-4 text-emerald-400" />
+                        {saveData.achievements.length}/{ACHIEVEMENTS.length} Badges
+                      </motion.button>
+                      <motion.button
+                        type="button"
+                        whileHover={{ y: -2 }}
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => setShowLeaderboard(true)}
+                        className="inline-flex items-center gap-2 rounded-xl btn-liquid-glass px-4 py-2.5 text-sm font-semibold text-slate-100 whitespace-nowrap"
+                      >
+                        <Trophy className="h-4 w-4 text-amber-400" />
+                        Leaderboards
+                      </motion.button>
+                    </motion.div>
+                  </motion.div>
+
+                  {/* Right Column: Rank Progression + Daily Challenge */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+                    className="flex flex-col justify-between gap-4 rounded-2xl liquid-glass p-6 lg:col-span-4"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
                         <div>
-                          <h2 className="font-display text-lg font-bold text-white sm:text-xl">
-                            {showSpotlightSplit
-                              ? 'Full Ranked Library'
-                              : `${CATEGORY_TABS.find((t) => t.id === filter)?.label || 'Games'} (${filteredGames.length})`}
+                          <p className="text-xs text-slate-400">Player Rank</p>
+                          <h2
+                            className="font-display text-2xl font-extrabold tracking-tight"
+                            style={{ color: levelInfo.rank.accent }}
+                          >
+                            {levelInfo.rank.name}
                           </h2>
-                          <p className="text-xs text-slate-400">
-                            {showSpotlightSplit
-                              ? 'All remaining classics, puzzle boards, reflex arenas & physics sandboxes ranked by popularity'
-                              : 'Sorted cleanly by your selected order — click any card to launch instantly'}
+                        </div>
+                        <div className="text-right">
+                          <span className="font-mono text-lg font-bold text-white tabular-nums">
+                            Lv.{levelInfo.level}
+                          </span>
+                          <p className="font-mono text-xs text-slate-400 tabular-nums">
+                            {saveData.xp.toLocaleString()} XP
                           </p>
                         </div>
-                        {showSpotlightSplit && (
-                          <span className="font-mono text-xs text-slate-400">
-                            #5 – #{GAME_CATALOG.length}
-                          </span>
-                        )}
                       </div>
-
-                      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {catalogGridGames.map((g, i) => renderGameCard(g, i, false))}
+                      <div className="mt-3.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-900/90 p-[1px] ring-1 ring-white/8">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${Math.max(4, levelInfo.progressPct)}%` }}
+                          transition={{ type: 'spring', stiffness: 120, damping: 20, delay: 0.18 }}
+                          className="h-full rounded-full xp-bar-fill"
+                        />
+                      </div>
+                      <div className="mt-2 flex items-center justify-between font-mono text-[11px] text-slate-400 tabular-nums">
+                        <span>{levelInfo.progressPct}% to Lv.{levelInfo.level + 1}</span>
+                        <span>{Math.floor(saveData.totalPlaytimeSec / 60)}m played</span>
                       </div>
                     </div>
-                  </div>
-                )}
-              </section>
 
-              {/* Prominent Creator Section for Bhavishya Parjapati */}
-              <CreatorSpotlight />
-            </>
-          )}
+                    <div className="border-t border-white/10 pt-4">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-display font-bold text-amber-300">Daily Challenge</span>
+                        <span className="inline-flex items-center gap-1 font-mono text-slate-300 tabular-nums">
+                          <Flame className="h-3.5 w-3.5 text-amber-400" />
+                          {saveData.dailyStreak}d streak
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-sm font-medium leading-snug text-white">
+                        {dailyChallenge.description}
+                      </p>
+                      <div className="mt-3.5 flex items-center justify-between">
+                        <span className="font-mono text-xs text-emerald-400">
+                          {isDailyComplete ? 'Completed Today' : `+${dailyChallenge.xpReward} XP Reward`}
+                        </span>
+                        <motion.button
+                          type="button"
+                          whileHover={{ scale: 1.03 }}
+                          whileTap={{ scale: 0.96 }}
+                          onClick={() => launchGame(dailyChallenge.gameId)}
+                          className="rounded-lg border border-cyan-400/40 bg-cyan-500/18 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/28"
+                        >
+                          {isDailyComplete ? 'Replay' : 'Play Mission'}
+                        </motion.button>
+                      </div>
+                    </div>
+                  </motion.div>
+                </section>
+
+                {/* Spring-Physics Category Filter Segmented Control + Popularity Sort */}
+                <section className="mt-9">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div
+                      role="tablist"
+                      aria-label="Game categories"
+                      className="flex items-center gap-1 overflow-x-auto rounded-xl liquid-glass-subtle p-1"
+                    >
+                      {CATEGORY_TABS.map((tab) => {
+                        const active = filter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => setFilter(tab.id)}
+                            className={`relative rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                              active ? 'text-slate-950' : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId="activeCategoryTab"
+                                transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                                className="absolute inset-0 rounded-lg bg-gradient-to-r from-cyan-300 to-cyan-400 shadow-[0_6px_18px_-6px_rgba(34,211,238,0.8)]"
+                              />
+                            )}
+                            <span className="relative z-10">
+                              {tab.label}
+                              <span
+                                className={`ml-1.5 font-mono text-[11px] tabular-nums ${
+                                  active ? 'text-slate-900/80' : 'text-slate-500'
+                                }`}
+                              >
+                                {categoryCounts[tab.id]}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-2 text-xs text-slate-400">
+                      <label htmlFor="sort-select" className="whitespace-nowrap">
+                        Sort:
+                      </label>
+                      <select
+                        id="sort-select"
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value as SortOption)}
+                        className="rounded-xl liquid-glass-subtle px-3 py-1.5 text-xs font-semibold text-slate-100 outline-none transition-colors focus:border-cyan-400"
+                      >
+                        <option value="popular" className="bg-[#0B1120]">Most Popular (#1–#33)</option>
+                        <option value="most-played" className="bg-[#0B1120]">Most Played</option>
+                        <option value="highest-score" className="bg-[#0B1120]">Highest Score</option>
+                        <option value="shortest" className="bg-[#0B1120]">Shortest Session</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Organized 33-Game Library */}
+                  {filteredGames.length === 0 ? (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      className="mt-6 rounded-2xl liquid-glass p-10 text-center"
+                    >
+                      <p className="text-sm text-slate-300">No games match your current filter.</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setFilter('all');
+                          setSortBy('popular');
+                        }}
+                        className="mt-3 text-xs font-semibold text-cyan-300 hover:text-cyan-200"
+                      >
+                        Show all 33 games
+                      </button>
+                    </motion.div>
+                  ) : (
+                    <div className="mt-7 space-y-12">
+                      {showSpotlightSplit && spotlightGames.length > 0 && (
+                        <div>
+                          <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-white/8 pb-3">
+                            <div>
+                              <h2 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+                                Top Most Popular
+                              </h2>
+                              <p className="mt-0.5 text-xs text-slate-400">
+                                The four most iconic, replayable instant-play hits in BHVSY ARCADE
+                              </p>
+                            </div>
+                            <span className="font-mono text-xs font-semibold text-cyan-300 tabular-nums">
+                              #1 – #4
+                            </span>
+                          </div>
+                          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                            {spotlightGames.map((g, i) => renderGameCard(g, i, true))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div>
+                        <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-white/8 pb-3">
+                          <div>
+                            <h2 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+                              {showSpotlightSplit
+                                ? 'Full Ranked Library'
+                                : `${CATEGORY_TABS.find((t) => t.id === filter)?.label || 'Games'} (${filteredGames.length})`}
+                            </h2>
+                            <p className="mt-0.5 text-xs text-slate-400">
+                              {showSpotlightSplit
+                                ? 'All remaining classics, puzzle boards, reflex arenas & physics sandboxes ranked by popularity'
+                                : 'Sorted cleanly by your selected order — click any card to launch instantly'}
+                            </p>
+                          </div>
+                          {showSpotlightSplit && (
+                            <span className="font-mono text-xs text-slate-400 tabular-nums">
+                              #5 – #{GAME_CATALOG.length}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                          {catalogGridGames.map((g, i) => renderGameCard(g, i, false))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                {/* Prominent Creator Section for Bhavishya Parjapati */}
+                <CreatorSpotlight />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </main>
 
         {/* Quiet Editorial Footer */}
-        <footer className="relative z-10 mt-12 border-t border-white/10 bg-[#050811]/85 py-6 backdrop-blur-md">
+        <footer className="relative z-10 mt-14 border-t border-white/10 bg-[#040711]/85 py-6 backdrop-blur-xl">
           <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-4 text-xs text-slate-400 sm:px-6">
             <div>
-              <strong className="font-display text-sm text-white">Bhavishya Parjapati</strong> ·
+              <strong className="font-display text-sm font-bold text-white">Bhavishya Parjapati</strong> ·
               BHVSY ARCADE (33 Native Games) · Built for instant play at{' '}
               <a
                 href="https://bhvsy.github.io/Games"
@@ -1170,44 +1352,44 @@ export default function App() {
                 bhvsy.github.io/Games
               </a>
             </div>
-            <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-wrap items-center gap-5">
               <a
                 href="https://bhvsy.github.io/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-cyan-300 hover:text-cyan-200"
+                className="inline-flex items-center gap-1 font-semibold text-cyan-300 transition-colors hover:text-cyan-200"
               >
                 Main Website
                 <ArrowUpRight className="h-3 w-3" />
               </a>
-              <button type="button" onClick={() => setShowAchievements(true)} className="hover:text-white">
+              <button type="button" onClick={() => setShowAchievements(true)} className="transition-colors hover:text-white">
                 Achievements
               </button>
-              <button type="button" onClick={() => setShowSettings(true)} className="hover:text-white">
+              <button type="button" onClick={() => setShowSettings(true)} className="transition-colors hover:text-white">
                 Backup Save
               </button>
             </div>
           </div>
         </footer>
 
-        {/* Live Achievement / Status Toasts */}
-        <AnimatePresence>
-          {toasts.length > 0 && (
-            <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
-              {toasts.map((t) => (
-                <motion.div
-                  key={t.id}
-                  initial={{ opacity: 0, y: 12, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.96 }}
-                  className="rounded-xl liquid-glass border-cyan-400/35 px-4 py-2.5 text-xs font-semibold text-cyan-100 shadow-2xl"
-                >
-                  {t.text}
-                </motion.div>
-              ))}
-            </div>
-          )}
-        </AnimatePresence>
+        {/* Spring-Physics Live Achievement / Status Toasts */}
+        <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2">
+          <AnimatePresence initial={false}>
+            {toasts.map((t) => (
+              <motion.div
+                key={t.id}
+                layout
+                initial={{ opacity: 0, x: 24, scale: 0.94 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 18, scale: 0.94 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                className="pointer-events-auto rounded-xl liquid-glass border-cyan-400/35 px-4 py-2.5 text-xs font-semibold text-cyan-100 shadow-2xl"
+              >
+                {t.text}
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
 
         <OfflineIndicator />
 
@@ -1249,6 +1431,82 @@ export default function App() {
           }}
           onToast={pushToast}
         />
+
+        {/* Authorized Domain Setup Helper (for GitHub Pages / custom domain Google Sign-In) */}
+        <AnimatePresence>
+          {unauthorizedHost && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94, y: 14 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                className="w-full max-w-md rounded-2xl liquid-glass p-6"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-amber-300">One-Time Firebase Domain Setup</p>
+                    <h3 className="mt-1 font-display text-lg font-bold text-white">
+                      Authorize {unauthorizedHost} for Google Sign-In
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setUnauthorizedHost(null)}
+                    aria-label="Close setup helper"
+                    className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-slate-300">
+                  Firebase blocks Google Sign-In on external domains until they are allowlisted. Add{' '}
+                  <strong className="font-mono text-cyan-300">{unauthorizedHost}</strong> under{' '}
+                  <strong className="text-white">Authentication → Settings → Authorized domains</strong>{' '}
+                  in your Firebase project (<code className="font-mono text-slate-200">{FIREBASE_PROJECT_ID}</code>).
+                </p>
+                <div className="mt-4 flex items-center gap-2 rounded-xl border border-white/12 bg-[#070B17] px-3 py-2">
+                  <code className="flex-1 truncate font-mono text-xs text-cyan-300">{unauthorizedHost}</code>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(unauthorizedHost);
+                      pushToast(`Copied ${unauthorizedHost}`);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-white/15"
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copy
+                  </button>
+                </div>
+                <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                  <a
+                    href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl btn-liquid-primary px-4 py-2.5 text-xs font-bold whitespace-nowrap"
+                  >
+                    Open Firebase Auth Settings
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setUnauthorizedHost(null)}
+                    className="rounded-xl btn-liquid-glass px-4 py-2.5 text-xs font-semibold text-slate-200"
+                  >
+                    Close
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </ErrorBoundary>
   );

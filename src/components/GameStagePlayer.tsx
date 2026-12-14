@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ChevronDown,
@@ -392,146 +393,215 @@ export const GameStagePlayer: React.FC<Props> = ({
         </ErrorBoundary>
 
         {/* Ready / Start Overlay */}
-        {status === 'ready' && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#070A12]/80 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0E1526]/95 p-6 text-center shadow-2xl">
-              <p className="text-xs font-medium text-cyan-400">{game.categoryLabel}</p>
-              <h3 className="mt-1 font-display text-2xl font-bold text-white">{game.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-300">{game.subtitle}</p>
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-400">
-                {game.controls.slice(0, 3).map((c, idx) => (
-                  <span key={idx}>
-                    <strong className="font-mono text-slate-200">{c.key}</strong> {c.action}
-                  </span>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={handleStart}
-                className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500 px-6 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-cyan-400"
+        <AnimatePresence>
+          {status === 'ready' && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="absolute inset-0 z-10 flex items-center justify-center bg-[#040711]/78 p-4 backdrop-blur-md"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94, y: 14 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 8 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                className="w-full max-w-md rounded-2xl liquid-glass p-6 text-center"
               >
-                <Play className="h-4 w-4 fill-current" />
-                Start Game
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Pause Overlay */}
-        {status === 'paused' && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#070A12]/78 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-xs rounded-2xl border border-white/10 bg-[#0E1526] p-6 text-center shadow-2xl">
-              <h3 className="font-display text-xl font-bold text-white">Game Paused</h3>
-              <p className="mt-1 text-xs text-slate-400">Press P or Resume to jump right back in.</p>
-              <div className="mt-5 flex flex-col gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => instanceRef.current?.resume()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-400"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  Resume
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRestart}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-white/10"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  Restart (R)
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Game Over Summary Overlay */}
-        {status === 'gameover' && gameOver && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-[#070A12]/85 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-md rounded-2xl border border-white/12 bg-[#0E1526] p-6 shadow-2xl">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-cyan-400">
-                    {gameOver.isWin ? 'Victory Achieved' : 'Run Complete'}
-                  </p>
-                  <h3 className="mt-0.5 font-display text-2xl font-bold text-white">
-                    {gameOver.score.toLocaleString()}{' '}
-                    <span className="text-sm font-normal text-slate-400">{game.scoreUnit || 'pts'}</span>
-                  </h3>
-                </div>
-                {sessionReward && (
-                  <div className="text-right">
-                    <span className="font-mono text-sm font-bold text-emerald-400">
-                      +{sessionReward.xpEarned} XP
+                <p className="text-xs font-semibold text-cyan-300">
+                  #{game.popularityRank} · {game.categoryLabel}
+                </p>
+                <h3 className="mt-1.5 font-display text-2xl font-extrabold tracking-tight text-signature-gradient sm:text-3xl">
+                  {game.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-300">{game.subtitle}</p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs text-slate-400">
+                  {game.controls.slice(0, 3).map((c, idx) => (
+                    <span key={idx} className="inline-flex items-center gap-1.5">
+                      <kbd className="kbd-glass font-mono text-[11px] font-semibold text-white">{c.key}</kbd>
+                      <span>{c.action}</span>
                     </span>
-                    {sessionReward.isNewBest && (
-                      <p className="text-xs font-semibold text-amber-400">New High Score</p>
-                    )}
-                    {sessionReward.dailyCompletedNow && (
-                      <p className="text-xs font-semibold text-cyan-300">Daily Mission Cleared</p>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {gameOver.reason && (
-                <p className="mt-2 text-sm text-slate-300">{gameOver.reason}</p>
-              )}
-
-              {gameOver.stats && gameOver.stats.length > 0 && (
-                <div className="mt-4 grid grid-cols-2 gap-2.5 border-y border-white/8 py-3 sm:grid-cols-3">
-                  {gameOver.stats.map((st, idx) => (
-                    <div key={idx}>
-                      <div className="text-[11px] text-slate-500">{st.label}</div>
-                      <div className="font-mono text-sm font-semibold text-slate-100 tabular-nums">
-                        {st.value}
-                      </div>
-                    </div>
                   ))}
                 </div>
-              )}
+                <motion.button
+                  type="button"
+                  whileHover={{ y: -2, scale: 1.02 }}
+                  whileTap={{ scale: 0.96 }}
+                  onClick={handleStart}
+                  className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl btn-liquid-primary px-7 py-2.5 text-sm font-bold"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  Start Game
+                </motion.button>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-              {/* Quick Low-Latency AI Tip (gemini-3.5-flash-lite) */}
-              {quickTip && (
-                <div className="mt-3 rounded-xl border border-cyan-500/25 bg-cyan-950/30 p-3 text-xs leading-relaxed text-cyan-100">
-                  <div className="mb-1 font-semibold text-cyan-300">Fast Tactical Tip</div>
-                  {quickTip}
+        {/* Pause Overlay */}
+        <AnimatePresence>
+          {status === 'paused' && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="absolute inset-0 z-10 flex items-center justify-center bg-[#040711]/78 p-4 backdrop-blur-md"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 8 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                className="w-full max-w-xs rounded-2xl liquid-glass p-6 text-center"
+              >
+                <h3 className="font-display text-xl font-extrabold text-white">Game Paused</h3>
+                <p className="mt-1 text-xs text-slate-400">Press P or Resume to jump right back in.</p>
+                <div className="mt-5 flex flex-col gap-2.5">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => instanceRef.current?.resume()}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl btn-liquid-primary px-4 py-2.5 text-sm font-bold"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    Resume
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={handleRestart}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl btn-liquid-glass px-4 py-2 text-sm font-medium text-slate-200"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    Restart (R)
+                  </motion.button>
                 </div>
-              )}
-              {quickTipError && (
-                <p className="mt-2 text-xs text-rose-400">{quickTipError}</p>
-              )}
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-              <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleRestart}
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-cyan-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-cyan-400 whitespace-nowrap"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  Play Again
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleShareScore()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3.5 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/10 whitespace-nowrap"
-                >
-                  <Share2 className="h-4 w-4" />
-                  Share
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void fetchQuickTip()}
-                  disabled={quickTipLoading}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-violet-400/30 bg-violet-500/12 px-3.5 py-2.5 text-sm font-medium text-violet-200 hover:bg-violet-500/20 disabled:opacity-50 whitespace-nowrap"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  {quickTipLoading ? 'Thinking...' : 'Quick Tip'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Game Over Summary Overlay */}
+        <AnimatePresence>
+          {status === 'gameover' && gameOver && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
+              className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-[#040711]/82 p-4 backdrop-blur-md"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.92, y: 18 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                className="w-full max-w-md rounded-2xl liquid-glass p-6"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-cyan-300">
+                      {gameOver.isWin ? 'Victory Achieved' : 'Run Complete'}
+                    </p>
+                    <h3 className="mt-0.5 font-display text-3xl font-extrabold tracking-tight text-white tabular-nums">
+                      {gameOver.score.toLocaleString()}{' '}
+                      <span className="text-sm font-normal text-slate-400">{game.scoreUnit || 'pts'}</span>
+                    </h3>
+                  </div>
+                  {sessionReward && (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.85 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 24, delay: 0.1 }}
+                      className="text-right"
+                    >
+                      <span className="font-mono text-sm font-bold text-emerald-400 tabular-nums">
+                        +{sessionReward.xpEarned} XP
+                      </span>
+                      {sessionReward.isNewBest && (
+                        <p className="text-xs font-semibold text-amber-300">New High Score</p>
+                      )}
+                      {sessionReward.dailyCompletedNow && (
+                        <p className="text-xs font-semibold text-cyan-300">Daily Mission Cleared</p>
+                      )}
+                    </motion.div>
+                  )}
+                </div>
+
+                {gameOver.reason && (
+                  <p className="mt-2 text-sm text-slate-300">{gameOver.reason}</p>
+                )}
+
+                {gameOver.stats && gameOver.stats.length > 0 && (
+                  <div className="mt-4 grid grid-cols-2 gap-2.5 border-y border-white/10 py-3 sm:grid-cols-3">
+                    {gameOver.stats.map((st, idx) => (
+                      <motion.div
+                        key={idx}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.22, delay: 0.08 + idx * 0.04 }}
+                      >
+                        <div className="text-[11px] text-slate-500">{st.label}</div>
+                        <div className="font-mono text-sm font-semibold text-slate-100 tabular-nums">
+                          {st.value}
+                        </div>
+                      </motion.div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Quick Low-Latency AI Tip (gemini-3.5-flash-lite) */}
+                {quickTip && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mt-3 rounded-xl border border-cyan-500/25 bg-cyan-950/30 p-3 text-xs leading-relaxed text-cyan-100"
+                  >
+                    <div className="mb-1 font-semibold text-cyan-300">Fast Tactical Tip</div>
+                    {quickTip}
+                  </motion.div>
+                )}
+                {quickTipError && (
+                  <p className="mt-2 text-xs text-rose-400">{quickTipError}</p>
+                )}
+
+                <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                  <motion.button
+                    type="button"
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={handleRestart}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl btn-liquid-primary px-4 py-2.5 text-sm font-bold whitespace-nowrap"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    Play Again
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => void handleShareScore()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl btn-liquid-glass px-3.5 py-2.5 text-sm font-medium text-slate-200 whitespace-nowrap"
+                  >
+                    <Share2 className="h-4 w-4" />
+                    Share
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => void fetchQuickTip()}
+                    disabled={quickTipLoading}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-400/35 bg-indigo-500/14 px-3.5 py-2.5 text-sm font-medium text-indigo-200 transition-colors hover:bg-indigo-500/24 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    {quickTipLoading ? 'Thinking...' : 'Quick Tip'}
+                  </motion.button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Optional On-Screen Virtual Arcade D-Pad / Action Controls */}
@@ -741,50 +811,68 @@ export const GameStagePlayer: React.FC<Props> = ({
       </div>
 
       {/* How to Play & Controls Modal */}
-      {showHelp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0E1526] p-6 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-white">
-                How to Play — {game.title}
-              </h3>
+      <AnimatePresence>
+        {showHelp && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowHelp(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ type: 'spring', stiffness: 390, damping: 30 }}
+              className="w-full max-w-md rounded-2xl liquid-glass p-6"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-lg font-extrabold text-signature-gradient">
+                  How to Play — {game.title}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowHelp(false)}
+                  aria-label="Close instructions"
+                  className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <ul className="mt-4 space-y-2 text-sm text-slate-300">
+                {game.howToPlay.map((line, i) => (
+                  <li key={i} className="leading-relaxed">
+                    <span className="mr-1.5 font-mono text-xs font-bold text-cyan-300">{i + 1}.</span>
+                    {line}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-5 border-t border-white/10 pt-4">
+                <h4 className="font-display text-xs font-bold text-slate-300">Controls</h4>
+                <div className="mt-2.5 space-y-2 text-sm">
+                  {game.controls.map((c, i) => (
+                    <div key={i} className="flex items-center justify-between gap-4">
+                      <kbd className="kbd-glass font-mono text-xs text-cyan-200">{c.key}</kbd>
+                      <span className="text-right text-xs text-slate-300">{c.action}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowHelp(false)}
-                aria-label="Close instructions"
-                className="rounded-lg p-1 text-slate-400 hover:bg-white/5 hover:text-white"
+                className="mt-6 w-full rounded-xl btn-liquid-primary py-2.5 text-sm font-bold"
               >
-                <X className="h-4 w-4" />
+                Back to Stage
               </button>
-            </div>
-            <ul className="mt-4 space-y-2 text-sm text-slate-300">
-              {game.howToPlay.map((line, i) => (
-                <li key={i} className="leading-relaxed">
-                  {i + 1}. {line}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-5 border-t border-white/8 pt-4">
-              <h4 className="text-xs font-semibold text-slate-400">Controls</h4>
-              <div className="mt-2.5 space-y-1.5 text-sm">
-                {game.controls.map((c, i) => (
-                  <div key={i} className="flex items-center justify-between gap-4">
-                    <span className="font-mono text-xs text-cyan-300">{c.key}</span>
-                    <span className="text-right text-xs text-slate-300">{c.action}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowHelp(false)}
-              className="mt-6 w-full rounded-xl bg-cyan-500 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-400"
-            >
-              Back to Stage
-            </button>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
