@@ -113,11 +113,11 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'explorer-all',
-    title: 'Catalog Completionist',
-    description: 'Try all 13 games in the arcade library.',
+    title: 'Catalog Mastery',
+    description: 'Try 15 different games across the 33-game arcade library.',
     xpReward: 350,
     category: 'explorer',
-    check: (d) => Object.keys(d.playCounts).filter((k) => d.playCounts[k] > 0).length >= 13,
+    check: (d) => Object.keys(d.playCounts).filter((k) => d.playCounts[k] > 0).length >= 15,
   },
   {
     id: 'metro-500',
@@ -247,16 +247,18 @@ export function getYesterdayDateKey(): string {
 }
 
 const DAILY_MISSION_POOL: { gameId: string; targetScore: number; label: string }[] = [
+  { gameId: 'neon-tetris', targetScore: 1000, label: 'Score 1,000+ in Neon Tetris' },
   { gameId: 'neon-metro-dash', targetScore: 350, label: 'Score 350+ in Neon Metro Dash' },
-  { gameId: 'gravity-pulse', targetScore: 10, label: 'Pass 10+ laser gates in Gravity Pulse' },
+  { gameId: 'cyber-pacman', targetScore: 800, label: 'Eat 800+ points in Pac-Maze Neon' },
   { gameId: 'hyper-snake-x', targetScore: 150, label: 'Reach 150+ points in Hyper Snake X' },
+  { gameId: 'neon-2048', targetScore: 1500, label: 'Reach 1,500+ score in 2048 Neon Merge' },
+  { gameId: 'dino-sprint', targetScore: 500, label: 'Run 500+ distance in Cyber Dino Sprint' },
+  { gameId: 'gravity-pulse', targetScore: 10, label: 'Pass 10+ laser gates in Gravity Pulse' },
+  { gameId: 'fruit-slicer', targetScore: 700, label: 'Slice 700+ points in Cyber Blade Slicer' },
+  { gameId: 'stack-tower', targetScore: 800, label: 'Stack 800+ points in Hyper Stack Tower' },
+  { gameId: 'neon-brick-shatter', targetScore: 800, label: 'Smash 800+ points in Neon Brick Shatter' },
   { gameId: 'starfield-blaster', targetScore: 600, label: 'Score 600+ in Starfield Blaster' },
   { gameId: 'stroop-glitch', targetScore: 500, label: 'Hit 500+ points in Stroop Glitch' },
-  { gameId: 'impulse-override', targetScore: 450, label: 'Score 450+ in Impulse Override' },
-  { gameId: 'phantom-memory', targetScore: 300, label: 'Reach 300+ in Phantom Memory Matrix' },
-  { gameId: 'time-paradox', targetScore: 700, label: 'Score 700+ precision in Time Paradox' },
-  { gameId: 'neon-brick-shatter', targetScore: 800, label: 'Smash 800+ points in Neon Brick Shatter' },
-  { gameId: 'neon-2048', targetScore: 1500, label: 'Reach 1,500+ score in 2048 Neon Merge' },
 ];
 
 export function getDailyChallenge(dateKey = getTodayDateKey()): DailyChallenge {
@@ -290,9 +292,9 @@ export function loadLocalSave(): ArcadeSaveData {
       },
       highScores: parsed.highScores && typeof parsed.highScores === 'object' ? parsed.highScores : {},
       playCounts: parsed.playCounts && typeof parsed.playCounts === 'object' ? parsed.playCounts : {},
-      favorites: Array.isArray(parsed.favorites) ? parsed.favorites.slice(0, 20) : [],
-      recentlyPlayed: Array.isArray(parsed.recentlyPlayed) ? parsed.recentlyPlayed.slice(0, 20) : [],
-      achievements: Array.isArray(parsed.achievements) ? parsed.achievements.slice(0, 40) : [],
+      favorites: Array.isArray(parsed.favorites) ? parsed.favorites.slice(0, 40) : [],
+      recentlyPlayed: Array.isArray(parsed.recentlyPlayed) ? parsed.recentlyPlayed.slice(0, 40) : [],
+      achievements: Array.isArray(parsed.achievements) ? parsed.achievements.slice(0, 50) : [],
     };
   } catch {
     return { ...DEFAULT_SAVE_DATA };
@@ -323,9 +325,9 @@ export function importSaveJson(raw: string): ArcadeSaveData {
       ...DEFAULT_SAVE_DATA.settings,
       ...(parsed.settings || {}),
     },
-    favorites: Array.isArray(parsed.favorites) ? parsed.favorites.filter((x) => typeof x === 'string').slice(0, 20) : [],
-    recentlyPlayed: Array.isArray(parsed.recentlyPlayed) ? parsed.recentlyPlayed.filter((x) => typeof x === 'string').slice(0, 20) : [],
-    achievements: Array.isArray(parsed.achievements) ? parsed.achievements.filter((x) => typeof x === 'string').slice(0, 40) : [],
+    favorites: Array.isArray(parsed.favorites) ? parsed.favorites.filter((x) => typeof x === 'string').slice(0, 40) : [],
+    recentlyPlayed: Array.isArray(parsed.recentlyPlayed) ? parsed.recentlyPlayed.filter((x) => typeof x === 'string').slice(0, 40) : [],
+    achievements: Array.isArray(parsed.achievements) ? parsed.achievements.filter((x) => typeof x === 'string').slice(0, 50) : [],
     updatedAtMs: Date.now(),
   };
   merged.level = calculateLevelFromXp(merged.xp).level;
@@ -391,11 +393,11 @@ export async function syncCloudProfile(data: ArcadeSaveData): Promise<void> {
     dailyStreak: Math.min(10000, Math.max(0, Math.round(data.dailyStreak))),
     lastDailyDate: (data.lastDailyDate || '').slice(0, 20),
     dailyCompletedDate: (data.dailyCompletedDate || '').slice(0, 20),
-    highScores: clampNumberMap(data.highScores, 30),
-    playCounts: clampNumberMap(data.playCounts, 30),
-    favorites: data.favorites.slice(0, 20),
-    recentlyPlayed: data.recentlyPlayed.slice(0, 20),
-    achievements: data.achievements.slice(0, 40),
+    highScores: clampNumberMap(data.highScores, 60),
+    playCounts: clampNumberMap(data.playCounts, 60),
+    favorites: data.favorites.slice(0, 40),
+    recentlyPlayed: data.recentlyPlayed.slice(0, 40),
+    achievements: data.achievements.slice(0, 50),
     settings: {
       muted: Boolean(data.settings.muted),
       volume: Number(data.settings.volume) || 0.55,
@@ -513,9 +515,9 @@ export function mergeSaveData(local: ArcadeSaveData, cloud: Partial<ArcadeSaveDa
     }
   }
   const xp = Math.max(local.xp, cloud.xp ?? 0);
-  const favorites = Array.from(new Set([...(cloud.favorites ?? []), ...local.favorites])).slice(0, 20);
-  const recentlyPlayed = Array.from(new Set([...local.recentlyPlayed, ...(cloud.recentlyPlayed ?? [])])).slice(0, 20);
-  const achievements = Array.from(new Set([...(cloud.achievements ?? []), ...local.achievements])).slice(0, 40);
+  const favorites = Array.from(new Set([...(cloud.favorites ?? []), ...local.favorites])).slice(0, 40);
+  const recentlyPlayed = Array.from(new Set([...local.recentlyPlayed, ...(cloud.recentlyPlayed ?? [])])).slice(0, 40);
+  const achievements = Array.from(new Set([...(cloud.achievements ?? []), ...local.achievements])).slice(0, 50);
 
   return {
     ...local,

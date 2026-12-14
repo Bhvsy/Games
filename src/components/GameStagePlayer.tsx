@@ -305,12 +305,12 @@ export const GameStagePlayer: React.FC<Props> = ({
       ref={wrapperRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 flex flex-col bg-[#070A12]'
-          : 'flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0C1220]'
+          ? 'fixed inset-0 z-50 flex flex-col bg-[#060913]'
+          : 'flex flex-col overflow-hidden rounded-2xl liquid-glass'
       }
     >
       {/* Top Game HUD Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 bg-[#0A0F1C] px-3 py-2 sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#080E1E]/80 px-3 py-2 backdrop-blur-md sm:px-4">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"

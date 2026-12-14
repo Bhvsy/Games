@@ -6,7 +6,7 @@ export type FilterCategory =
   | 'favorites'
   | 'recent';
 
-export type SortOption = 'featured' | 'most-played' | 'highest-score' | 'shortest';
+export type SortOption = 'popular' | 'most-played' | 'highest-score' | 'shortest';
 
 export type PlayerViewMode = 'standard' | 'theater' | 'fullscreen';
 
@@ -55,8 +55,11 @@ export interface GameInstance {
 
 export interface GameMeta {
   id: string;
+  popularityRank: number;
   title: string;
   subtitle: string;
+  about: string;
+  proTips: string[];
   category: GameCategory;
   categoryLabel: string;
   tags: string[];

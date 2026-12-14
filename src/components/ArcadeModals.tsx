@@ -35,8 +35,8 @@ export const AchievementsModal: React.FC<{
   const unlockedCount = unlockedSet.size;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[86dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0E1526] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
+      <div className="flex max-h-[86dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl liquid-glass">
         <div className="flex items-center justify-between border-b border-white/8 px-6 py-4">
           <div>
             <h3 className="font-display text-lg font-bold text-white">Achievements</h3>
@@ -125,8 +125,8 @@ export const LeaderboardModal: React.FC<{
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[86dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0E1526] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
+      <div className="flex max-h-[86dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl liquid-glass">
         <div className="flex items-center justify-between border-b border-white/8 px-6 py-4">
           <div className="flex items-center gap-2.5">
             <Trophy className="h-5 w-5 text-amber-400" />
@@ -294,8 +294,8 @@ export const AiCoachModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0E1526] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
+      <div className="flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl liquid-glass">
         <div className="flex items-center justify-between border-b border-white/8 px-6 py-4">
           <div className="flex items-center gap-2.5">
             <Sparkles className="h-5 w-5 text-cyan-400" />
@@ -458,8 +458,8 @@ export const SettingsModal: React.FC<{
   const s = saveData.settings;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0E1526] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
+      <div className="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl liquid-glass">
         <div className="flex items-center justify-between border-b border-white/8 px-6 py-4">
           <h3 className="font-display text-lg font-bold text-white">Settings &amp; Save Data</h3>
           <button

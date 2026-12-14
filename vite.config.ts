@@ -19,7 +19,7 @@ export default defineConfig(() => {
           id: './',
           name: 'BHVSY ARCADE',
           short_name: 'BHVSY',
-          description: 'Zero-download instant-play HTML5 gaming hub with 13 native browser games, procedural audio, and cloud saves.',
+          description: 'Zero-download instant-play HTML5 gaming hub by Bhavishya Parjapati with 33 native browser games, procedural audio, and cloud saves.',
           theme_color: '#070A12',
           background_color: '#070A12',
           display: 'standalone',
@@ -49,6 +49,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          navigateFallback: null,
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -85,7 +86,7 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs still resolve in production builds.
+      // Copies src/assets into dist/ and adds GitHub Pages static SPA helpers (.nojekyll + 404.html).
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -98,6 +99,14 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
+          }
+          // Ensure GitHub Pages serves static assets without Jekyll interference and handles subpath refreshes
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(path.join(distDir, '.nojekyll'), '');
+            const distIndex = path.join(distDir, 'index.html');
+            if (fs.existsSync(distIndex)) {
+              fs.copyFileSync(distIndex, path.join(distDir, '404.html'));
+            }
           }
         },
       },

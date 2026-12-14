@@ -90,11 +90,11 @@ service cloud.firestore {
         && data.dailyStreak is number && data.dailyStreak >= 0 && data.dailyStreak <= 10000
         && data.lastDailyDate is string && data.lastDailyDate.size() <= 20
         && data.dailyCompletedDate is string && data.dailyCompletedDate.size() <= 20
-        && data.highScores is map && data.highScores.size() <= 30
-        && data.playCounts is map && data.playCounts.size() <= 30
-        && isBoundedStringList(data.favorites, 20)
-        && isBoundedStringList(data.recentlyPlayed, 20)
-        && isBoundedStringList(data.achievements, 40)
+        && data.highScores is map && data.highScores.size() <= 60
+        && data.playCounts is map && data.playCounts.size() <= 60
+        && isBoundedStringList(data.favorites, 40)
+        && isBoundedStringList(data.recentlyPlayed, 40)
+        && isBoundedStringList(data.achievements, 50)
         && data.settings is map && data.settings.size() <= 20
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;

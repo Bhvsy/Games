@@ -13,7 +13,7 @@
 
   html,
   body {
-    background-color: #070A12;
+    background-color: #060913;
     color: #F1F5F9;
     font-family: var(--font-sans);
     overscroll-behavior-y: none;
@@ -27,6 +27,139 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Liquid Glassmorphism Ambient Canvas */
+.liquid-ambient {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.liquid-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(110px);
+  opacity: 0.24;
+  will-change: transform;
+}
+
+.liquid-orb-1 {
+  top: -14%;
+  left: -8%;
+  width: 520px;
+  height: 520px;
+  background: radial-gradient(circle, #06b6d4 0%, transparent 70%);
+  animation: liquidFloatA 20s ease-in-out infinite alternate;
+}
+
+.liquid-orb-2 {
+  top: 22%;
+  right: -10%;
+  width: 480px;
+  height: 480px;
+  background: radial-gradient(circle, #8b5cf6 0%, transparent 70%);
+  animation: liquidFloatB 24s ease-in-out infinite alternate;
+}
+
+.liquid-orb-3 {
+  bottom: -18%;
+  left: 28%;
+  width: 560px;
+  height: 560px;
+  background: radial-gradient(circle, #0ea5e9 0%, transparent 72%);
+  opacity: 0.16;
+  animation: liquidFloatA 26s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes liquidFloatA {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(48px, 34px, 0) scale(1.08);
+  }
+}
+
+@keyframes liquidFloatB {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+  100% {
+    transform: translate3d(-44px, 42px, 0) scale(0.95);
+  }
+}
+
+/* Refractive Liquid Glass Surfaces */
+.liquid-glass-nav {
+  background: linear-gradient(
+    180deg,
+    rgba(13, 21, 40, 0.78) 0%,
+    rgba(8, 13, 26, 0.68) 100%
+  );
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 12px 32px -16px rgba(2, 6, 23, 0.85);
+}
+
+.liquid-glass {
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(18, 28, 52, 0.64) 36%,
+    rgba(10, 16, 32, 0.78) 100%
+  );
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.03),
+    0 18px 42px -18px rgba(2, 6, 23, 0.8);
+}
+
+.liquid-glass-subtle {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(12, 19, 36, 0.62) 100%
+  );
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.liquid-glass-card {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.075) 0%,
+    rgba(15, 23, 44, 0.68) 40%,
+    rgba(9, 14, 28, 0.84) 100%
+  );
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 12px 30px -16px rgba(2, 6, 23, 0.8);
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    box-shadow 240ms ease;
+}
+
+.liquid-glass-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(56, 189, 248, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 20px 40px -16px rgba(6, 182, 212, 0.24);
 }
 
 /* Prevent accidental pull-to-refresh, pinch zoom, or selection inside active game stages */
@@ -49,14 +182,14 @@
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #070A12;
+  background: #060913;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1E293B;
+  background: rgba(51, 65, 85, 0.8);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: rgba(100, 116, 139, 0.9);
 }
 
 @media (prefers-reduced-motion: reduce) {

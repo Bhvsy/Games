@@ -1,15 +1,20 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { ArrowUpRight, Globe, ShieldCheck, TrendingUp, Cpu } from 'lucide-react';
 
 export const CreatorSpotlight: React.FC = () => {
   return (
-    <section
+    <motion.section
       id="creator"
-      className="mt-12 rounded-2xl border border-white/10 bg-[#0C1222] p-6 sm:p-8"
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      className="mt-14 liquid-glass rounded-2xl p-6 sm:p-8"
     >
       <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
         <div className="lg:col-span-7">
-          <p className="text-xs font-semibold text-cyan-400">
+          <p className="text-xs font-semibold text-cyan-300">
             Created &amp; Architected By
           </p>
           <h2 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
@@ -31,17 +36,17 @@ export const CreatorSpotlight: React.FC = () => {
               href="https://bhvsy.github.io/"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-cyan-400 whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-5 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-cyan-300 whitespace-nowrap"
             >
               <Globe className="h-4 w-4" />
-              Visit bhvsy.github.io
+              Visit Main Website
               <ArrowUpRight className="h-4 w-4" />
             </a>
             <a
               href="https://bhvsy.github.io/Games"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:bg-white/10 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:bg-white/10 whitespace-nowrap"
             >
               bhvsy.github.io/Games
               <ArrowUpRight className="h-4 w-4" />
@@ -50,7 +55,7 @@ export const CreatorSpotlight: React.FC = () => {
         </div>
 
         <div className="grid gap-3 lg:col-span-5">
-          <div className="rounded-xl border border-white/8 bg-[#080D1A] p-4">
+          <div className="liquid-glass-subtle rounded-xl p-4 transition-colors hover:border-cyan-400/35">
             <div className="flex items-center gap-2.5">
               <Cpu className="h-4 w-4 text-cyan-400 shrink-0" />
               <h3 className="font-display text-sm font-bold text-white">Bhvsy OS</h3>
@@ -62,7 +67,7 @@ export const CreatorSpotlight: React.FC = () => {
             </p>
           </div>
 
-          <div className="rounded-xl border border-white/8 bg-[#080D1A] p-4">
+          <div className="liquid-glass-subtle rounded-xl p-4 transition-colors hover:border-emerald-400/35">
             <div className="flex items-center gap-2.5">
               <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
               <h3 className="font-display text-sm font-bold text-white">RakshaNet</h3>
@@ -74,7 +79,7 @@ export const CreatorSpotlight: React.FC = () => {
             </p>
           </div>
 
-          <div className="rounded-xl border border-white/8 bg-[#080D1A] p-4">
+          <div className="liquid-glass-subtle rounded-xl p-4 transition-colors hover:border-violet-400/35">
             <div className="flex items-center gap-2.5">
               <TrendingUp className="h-4 w-4 text-violet-400 shrink-0" />
               <h3 className="font-display text-sm font-bold text-white">News Guard</h3>
@@ -87,6 +92,6 @@ export const CreatorSpotlight: React.FC = () => {
           </div>
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 };

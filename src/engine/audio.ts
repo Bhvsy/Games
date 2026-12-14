@@ -139,8 +139,19 @@ class SoundEngine {
     src.start();
   }
 
+  private lastUiClickAt = 0;
+
   public click() {
     this.playTone(540, 680, 0.045, 'triangle', 0.11);
+  }
+
+  public uiClick() {
+    const now = performance.now();
+    if (now - this.lastUiClickAt < 45) return;
+    this.lastUiClickAt = now;
+    // Crisp tactile glass tap: short harmonic transient + soft crystalline shimmer
+    this.playTone(720, 1080, 0.032, 'sine', 0.09);
+    this.playTone(1440, 1920, 0.022, 'triangle', 0.04, 0.008);
   }
 
   public jump() {
