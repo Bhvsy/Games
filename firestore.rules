@@ -1,0 +1,215 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 64));
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'xp',
+          'level',
+          'totalPlaytimeSec',
+          'dailyStreak',
+          'lastDailyDate',
+          'dailyCompletedDate',
+          'highScores',
+          'playCounts',
+          'favorites',
+          'recentlyPlayed',
+          'achievements',
+          'settings',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'photoURL',
+          'xp',
+          'level',
+          'totalPlaytimeSec',
+          'dailyStreak',
+          'lastDailyDate',
+          'dailyCompletedDate',
+          'highScores',
+          'playCounts',
+          'favorites',
+          'recentlyPlayed',
+          'achievements',
+          'settings',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.xp is number && data.xp >= 0 && data.xp <= 100000000
+        && data.level is number && data.level >= 1 && data.level <= 999
+        && data.totalPlaytimeSec is number && data.totalPlaytimeSec >= 0 && data.totalPlaytimeSec <= 100000000
+        && data.dailyStreak is number && data.dailyStreak >= 0 && data.dailyStreak <= 10000
+        && data.lastDailyDate is string && data.lastDailyDate.size() <= 20
+        && data.dailyCompletedDate is string && data.dailyCompletedDate.size() <= 20
+        && data.highScores is map && data.highScores.size() <= 30
+        && data.playCounts is map && data.playCounts.size() <= 30
+        && isBoundedStringList(data.favorites, 20)
+        && isBoundedStringList(data.recentlyPlayed, 20)
+        && isBoundedStringList(data.achievements, 40)
+        && data.settings is map && data.settings.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: LeaderboardEntry
+    function isValidLeaderboardEntry(data, entryId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'gameId',
+          'score',
+          'level',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'gameId',
+          'score',
+          'level',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.gameId is string
+        && data.gameId.size() >= 1
+        && data.gameId.size() <= 40
+        && data.gameId.matches('^[a-z0-9\\-]+$')
+        && entryId == data.gameId + '_' + request.auth.uid
+        && data.score is number && data.score >= 0 && data.score <= 1000000000
+        && data.level is number && data.level >= 1 && data.level <= 999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection: /users/{userId} — Private Owner-Only Profile
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'photoURL',
+          'xp',
+          'level',
+          'totalPlaytimeSec',
+          'dailyStreak',
+          'lastDailyDate',
+          'dailyCompletedDate',
+          'highScores',
+          'playCounts',
+          'favorites',
+          'recentlyPlayed',
+          'achievements',
+          'settings',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+
+    // Collection: /leaderboards/{entryId} — Non-PII Shared High Scores
+    match /leaderboards/{entryId} {
+      allow get: if isValidId(entryId)
+        && existing().gameId is string
+        && existing().score is number;
+
+      allow list: if existing().gameId is string
+        && request.query.limit <= 50;
+
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidLeaderboardEntry(incoming(), entryId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(entryId)
+        && existing().uid == request.auth.uid
+        && isValidLeaderboardEntry(incoming(), entryId)
+        && incoming().uid == existing().uid
+        && incoming().gameId == existing().gameId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'score',
+          'level',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(entryId)
+        && existing().uid == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "BHVSY ARCADE",
+  "description": "Zero-download instant-play HTML5 web gaming hub featuring 13 playable arcade, psychological, satisfying, and strategy games with procedural audio, cloud saves, and AI coaching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

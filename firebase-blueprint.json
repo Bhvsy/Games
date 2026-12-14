@@ -1,0 +1,175 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private arcade profile for a signed-in player containing scores, XP, achievements, and preferences (no PII fields).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Public arcade handle for the player."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional avatar URL from Google Auth."
+        },
+        "xp": {
+          "type": "number",
+          "description": "Total cumulative experience points."
+        },
+        "level": {
+          "type": "number",
+          "description": "Current arcade rank level."
+        },
+        "totalPlaytimeSec": {
+          "type": "number",
+          "description": "Cumulative seconds played across all games."
+        },
+        "dailyStreak": {
+          "type": "number",
+          "description": "Current consecutive daily challenge completion streak."
+        },
+        "lastDailyDate": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "ISO date string (YYYY-MM-DD) of last daily challenge played."
+        },
+        "dailyCompletedDate": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "ISO date string (YYYY-MM-DD) when today's daily challenge was completed."
+        },
+        "highScores": {
+          "type": "object",
+          "description": "Map of gameId to best numeric score."
+        },
+        "playCounts": {
+          "type": "object",
+          "description": "Map of gameId to total sessions played."
+        },
+        "favorites": {
+          "type": "array",
+          "description": "Bounded list (max 20) of favorited game IDs."
+        },
+        "recentlyPlayed": {
+          "type": "array",
+          "description": "Bounded list (max 20) of recently played game IDs."
+        },
+        "achievements": {
+          "type": "array",
+          "description": "Bounded list (max 40) of unlocked achievement IDs."
+        },
+        "settings": {
+          "type": "object",
+          "description": "Audio, haptics, performance mode, and virtual controls preferences."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest sync."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "xp",
+        "level",
+        "totalPlaytimeSec",
+        "dailyStreak",
+        "lastDailyDate",
+        "dailyCompletedDate",
+        "highScores",
+        "playCounts",
+        "favorites",
+        "recentlyPlayed",
+        "achievements",
+        "settings",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public, non-PII high score record for a single player in a specific game.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner UID matching request.auth.uid."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Player arcade handle."
+        },
+        "gameId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Identifier of the arcade game."
+        },
+        "score": {
+          "type": "number",
+          "description": "Best numeric score for this game."
+        },
+        "level": {
+          "type": "number",
+          "description": "Player rank level at the time of recording."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the score was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "gameId",
+        "score",
+        "level",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private owner-only arcade profile document."
+    },
+    "/leaderboards/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Public per-game leaderboard scores keyed by {gameId}_{uid}."
+    }
+  }
+}
